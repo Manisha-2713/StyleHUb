@@ -1,0 +1,207 @@
+*{
+    margin:0px;
+    padding:0px;
+    box-sizing:border-box;
+}
+ body {
+    width: 100%;
+    color: #171717;
+    background: #ffffff;
+    overflow-x: hidden ;
+} 
+.top-bar{
+    background-color:black;
+    font-size: 6px;
+    color: white;
+    display :flex; 
+    /* ak line me */
+    justify-content: space-around;
+   padding: 5px;
+}
+
+/* MAIN HEADER */
+.navbar {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    padding: 15px 4%;
+    gap: clamp(20px, 3vw, 60px);
+
+    border-bottom: 1px solid #eee;
+}
+
+/* LOGO */
+.logo {
+    flex-shrink: 0;
+}
+
+.logo h1 {
+    font-size: clamp(22px, 2vw, 38px);
+    letter-spacing: -1px;
+}
+
+.logo small {
+    display: block;
+    text-align: center;
+    color: #c24c25;
+    font-size: clamp(9px, 0.8vw, 13px);
+}
+
+/* NAVIGATION */
+nav {
+    display: flex;
+    align-items: center;
+
+    flex: 1;
+    justify-content: space-evenly;
+
+    gap: clamp(10px, 1.5vw, 30px);
+}
+
+nav a {
+    font-size: clamp(11px, 1vw, 16px);
+    color: black;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+nav a:hover {
+    color: #a17c45;
+}
+
+/* Hamburger button - laptop par hidden */
+.menu-toggle {
+    display: none;
+    background: none;
+    border: none;
+    font-size: 28px;
+    cursor: pointer;
+}
+
+/* TABLET */
+@media (max-width: 900px) {
+
+    .navbar {
+        padding: 12px 3%;
+        gap: 15px;
+    }
+
+    .logo h1 {
+        font-size: 24px;
+    }
+
+    nav {
+        gap: 12px;
+    }
+
+    nav a {
+        font-size: 12px;
+    }
+}
+
+/* MOBILE */
+@media (max-width: 600px) {
+
+    .top-bar {
+        justify-content: center;
+        font-size: 10px;
+        padding: 8px;
+    }
+
+    .top-bar p:nth-child(2),
+    .top-bar p:nth-child(3) {
+        display: none;
+    }
+
+    .navbar {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+
+        padding: 12px 4%;
+        gap: 12px;
+    }
+
+    .logo h1 {
+        font-size: 23px;
+    }
+
+    .logo small {
+        font-size: 9px;
+    }
+
+    /* Mobile par hamburger visible */
+    .menu-toggle {
+        display: block;
+        order: 2;
+    }
+
+    /* Default mein links hidden */
+    .navbar nav {
+        display: none;
+        flex: 1 0 100%;
+        width: 100%;
+
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0;
+    }
+
+    /* Click karne par menu open */
+    .navbar nav.active {
+        display: flex;
+    }
+
+    .navbar nav a {
+        display: block;
+        width: 100%;
+        padding: 12px 5px;
+        font-size: 14px;
+
+        border-bottom: 1px solid #eee;
+    }
+}
+
+
+
+/* <!-- <!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StyleHub</title>
+    <link rel="stylesheet"  href="index.css">
+</head>
+<body>
+   
+        <div class="top-bar">
+            <p>Free Shipping on orders Above 999</p>
+            <p>Big Fashion .Better Prices.</p>
+             <p>Easy Return | 7 days</p>
+       </div>
+
+    <header class="navbar">
+         <div class="logo">
+            <h1>STYLEHUB</h1> 
+            <small>Fashion for Every you</small>
+        </div>
+         <img src=" " alt="">
+        <nav>
+           <a href="#">NEW IN</a>
+            <a href="#">WOMEN</a>
+            <a href="#">MEN</a>
+            <a href="#">ACCESSORIES</a>
+            <a href="#">COLLECTIONS</a> 
+            <a href="#">JOURNAL</a>
+        </nav>
+      <button class="menu-toggle" id="menuToggle">
+        ☰
+    </button>
+    </header>
+   
+    <script src="script.js"></script>
+</body>
+</html>  --> */
