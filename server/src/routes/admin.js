@@ -262,7 +262,29 @@ router.patch('/orders/:id/payment', async (req, res) => {
   res.json({ order: updated });
 });
 
-/* ---------------- Users ---------------- */
+/* ---------------- Users / customers ---------------- */
+const publicUser = (u) => ({
+  id: String(u._id), name: u.name, email: u.email, role: u.role,
+  isBlocked: Boolean(u.isBlocked), blockedAt: u.blockedAt, createdAt: u.createdAt,
+});
+
+/** Orders, money spent (Paid only) and COD pending per user. */
+async function orderTotals(userIds) {
+  const rows = await Order.aggregate([
+    { $match: { user: { $in: userIds } } },
+    {
+      $group: {
+        _id: '$user',
+        orders: { $sum: 1 },
+        spent: { $sum: { $cond: [{ $eq: ['$paymentStatus', 'Paid'] }, '$amounts.total', 0] } },
+        codPending: { $sum: { $cond: [{ $and: [{ $eq: ['$paymentStatus', 'Pending'] }, { $ne: ['$status', 'Cancelled'] }] }, '$amounts.total', 0] } },
+        lastOrderAt: { $max: '$createdAt' },
+      },
+    },
+  ]);
+  return new Map(rows.map((r) => [String(r._id), r]));
+}
+
 router.get('/users', async (req, res) => {
   const filter = {};
   const q = String(req.query.q || '').trim().slice(0, 80);
@@ -270,19 +292,81 @@ router.get('/users', async (req, res) => {
     const rx = new RegExp(escapeRegex(q), 'i');
     filter.$or = [{ name: rx }, { email: rx }];
   }
-  const users = await User.find(filter).sort({ createdAt: -1 }).limit(200).lean();
-  const counts = await Order.aggregate([
-    { $match: { user: { $in: users.map((u) => u._id) } } },
-    { $group: { _id: '$user', orders: { $sum: 1 }, spent: { $sum: { $cond: [{ $eq: ['$paymentStatus', 'Paid'] }, '$amounts.total', 0] } } } },
+  if (req.query.role === 'admin' || req.query.role === 'user') filter.role = req.query.role;
+  if (req.query.status === 'blocked') filter.isBlocked = true;
+  if (req.query.status === 'active') filter.isBlocked = { $ne: true };
+  const limit = Math.min(Math.max(toInt(req.query.limit, 20), 1), 100);
+  const page = Math.max(toInt(req.query.page, 1), 1);
+
+  const [users, total] = await Promise.all([
+    User.find(filter).sort({ createdAt: -1, _id: 1 }).skip((page - 1) * limit).limit(limit).lean(),
+    User.countDocuments(filter),
   ]);
-  const byUser = new Map(counts.map((c) => [String(c._id), c]));
+  const totals = await orderTotals(users.map((u) => u._id));
   res.json({
-    users: users.map((u) => ({
-      id: String(u._id), name: u.name, email: u.email, role: u.role, createdAt: u.createdAt,
-      orders: byUser.get(String(u._id))?.orders || 0,
-      spent: byUser.get(String(u._id))?.spent || 0,
-    })),
+    users: users.map((u) => {
+      const t = totals.get(String(u._id));
+      return { ...publicUser(u), orders: t?.orders || 0, spent: t?.spent || 0 };
+    }),
+    total,
+    page,
+    pages: Math.max(Math.ceil(total / limit), 1),
   });
+});
+
+router.get('/users/:id', async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw notFound('User not found');
+  const user = await User.findById(req.params.id).lean();
+  if (!user) throw notFound('User not found');
+  const [orders, totals] = await Promise.all([
+    Order.find({ user: user._id }).sort({ createdAt: -1 }).lean(),
+    orderTotals([user._id]),
+  ]);
+  const t = totals.get(String(user._id));
+  res.json({
+    user: publicUser(user),
+    stats: { orders: t?.orders || 0, spent: t?.spent || 0, codPending: t?.codPending || 0, lastOrderAt: t?.lastOrderAt || null },
+    orders,
+  });
+});
+
+const activeAdminCount = () => User.countDocuments({ role: 'admin', isBlocked: { $ne: true } });
+
+/** Change a user's role and/or block them. The last active admin can never be demoted or blocked. */
+router.patch('/users/:id', async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw notFound('User not found');
+  const { role, isBlocked } = req.body || {};
+  if (role !== undefined && !['user', 'admin'].includes(role)) throw badRequest('Role must be user or admin');
+  if (isBlocked !== undefined && typeof isBlocked !== 'boolean') throw badRequest('isBlocked must be true or false');
+  if (role === undefined && isBlocked === undefined) throw badRequest('Nothing to change');
+
+  const user = await User.findById(req.params.id);
+  if (!user) throw notFound('User not found');
+  const isSelf = String(user._id) === String(req.user._id);
+  if (isSelf && isBlocked === true) throw badRequest("You can't block your own account");
+
+  const wasActiveAdmin = user.role === 'admin' && !user.isBlocked;
+  const willBeActiveAdmin = (role ?? user.role) === 'admin' && !(isBlocked ?? user.isBlocked);
+  if (wasActiveAdmin && !willBeActiveAdmin && (await activeAdminCount()) <= 1) {
+    throw badRequest(role === 'user' ? "You can't remove the last admin" : "You can't block the last admin");
+  }
+
+  const before = { role: user.role, isBlocked: user.isBlocked, blockedAt: user.blockedAt };
+  if (role !== undefined) user.role = role;
+  if (isBlocked !== undefined && isBlocked !== user.isBlocked) {
+    user.isBlocked = isBlocked;
+    user.blockedAt = isBlocked ? new Date() : undefined;
+  }
+  await user.save();
+
+  // Two admins demoting each other at the same moment could both pass the check above;
+  // re-check after saving and undo if that left the store without an admin.
+  if (wasActiveAdmin && !willBeActiveAdmin && (await activeAdminCount()) === 0) {
+    Object.assign(user, before);
+    await user.save();
+    throw badRequest("You can't remove the last admin");
+  }
+  res.json({ user: publicUser(user) });
 });
 
 export default router;

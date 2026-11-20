@@ -16,6 +16,8 @@ const userSchema = new mongoose.Schema(
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     password: { type: String, required: true, minlength: 6, select: false },
     role: { type: String, enum: ['user', 'admin'], default: 'user' },
+    isBlocked: { type: Boolean, default: false },
+    blockedAt: { type: Date },
     cart: [cartItemSchema],
     wishlist: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Product' }],
   },
@@ -32,7 +34,7 @@ userSchema.methods.checkPassword = function checkPassword(plain) {
 };
 
 userSchema.methods.toPublic = function toPublic() {
-  return { id: this._id, name: this.name, email: this.email, role: this.role, createdAt: this.createdAt };
+  return { id: this._id, name: this.name, email: this.email, role: this.role, isBlocked: this.isBlocked, createdAt: this.createdAt };
 };
 
 export default mongoose.model('User', userSchema);

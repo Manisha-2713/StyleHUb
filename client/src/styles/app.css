@@ -21,18 +21,51 @@ button:disabled{ cursor: not-allowed; }
 /* ---------- Header fixes ---------- */
 .nav-search input[type="search"]::-webkit-search-cancel-button{ cursor:pointer; }
 
-@media (max-width: 860px){
-  /* The old menu was positioned from the top of the page, so it opened in the
-     wrong place after scrolling. Anchor it to the sticky header instead. */
+/* The original header overflowed (page scrolled sideways) between ~861px and ~1100px.
+   1025–1200px: tighten it. ≤1024px: use the hamburger menu (style.css switched only at 860px). */
+@media (min-width: 1025px) and (max-width: 1200px){
+  .header-inner{ gap: 16px; }
+  .nav, .nav-list{ gap: 18px; }
+  .nav-link{ font-size: 14px; }
+  .nav-search{ min-width: 120px; flex: 1 1 140px; }
+  .nav-search input{ min-width: 0; }
+}
+
+@media (max-width: 1024px){
+  .hamburger{ display:flex; }
   .nav{
+    /* anchored to the sticky header (the old menu opened in the wrong place after scrolling) */
     position:absolute;
     top:100%;
+    left:0;
+    right:0;
     bottom:auto;
     height: calc(100dvh - var(--header-h));
+    background:#fff;
+    flex-direction:column;
+    align-items:stretch;
+    justify-content:flex-start;
+    padding: 24px;
+    gap: 22px;
+    transform: translateX(-100%);
+    transition: transform .3s ease;
+    overflow-y:auto;
+    z-index: 150;
     border-top: 1px solid var(--color-border);
   }
+  .nav.open{ transform: translateX(0); }
+  .nav-list{ flex-direction:column; align-items:flex-start; gap: 18px; width:100%; }
+  .nav-link{ font-size: 17px; width:100%; }
   /* desktop "flex: 1 1 240px" became a 240px-tall pill in the column menu */
-  .nav-search{ flex: 0 0 auto; min-width: 0; }
+  .nav-search{ flex: 0 0 auto; min-width: 0; max-width:100%; width:100%; order: 3; }
+  .nav-icons{
+    order: 2;
+    width:100%;
+    justify-content:flex-start;
+    gap: 16px;
+    padding-top: 6px;
+    border-top: 1px solid var(--color-border);
+  }
 }
 
 /* The closed drawer's shadow used to show as a grey strip on the right edge of every page */
@@ -493,4 +526,39 @@ a.drawer-item-name{ display:block; }
   .stat-grid{ grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stat-tile{ padding: 14px; }
   .admin-head-actions .btn{ flex: 1; }
+}
+
+/* ---------- Customers, admin profile, admin links ---------- */
+.admin-nav-link.logout{ text-align:left; font-family: inherit; color: var(--color-sale); }
+.admin-nav-link.logout:hover{ background: #fdecea; }
+.nav-link.nav-admin{ color: var(--color-accent); font-weight: 600; }
+.admin-select{ border: 1px solid var(--color-border); border-radius: var(--radius-full); padding: 10px 14px; font-size: 14px; background: var(--color-section-bg); }
+.customer-card{ margin:0; }
+.customer-head{ display:flex; gap: 16px; align-items:center; }
+.customer-head .auth-avatar{ margin: 0; flex-shrink:0; }
+.customer-head .profile-email{ word-break: break-all; }
+.customer-tags{ display:flex; flex-wrap:wrap; gap: 6px; align-items:center; margin: 8px 0 0; }
+.customer-tags .role-tag{ margin-left:0; }
+.customer-stats{ display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.customer-stats .stat-tile{ margin:0; }
+.customer-stats .stat-value{ font-size: 20px; }
+.two-col.admin-two + .card{ margin-top: 16px; }
+.table-card-head{ padding: 16px 14px 0; }
+.card-note{ margin: -6px 0 14px; }
+.admin-profile .card{ max-width: 680px; }
+@media (max-width: 1200px){ .customer-stats{ grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 860px){ .customer-stats{ grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 480px){
+  .customer-stats{ grid-template-columns: minmax(0, 1fr); }
+  .admin-select{ flex: 1; min-width: 0; }
+}
+
+/* Home "Shop by Category": 8 fixed 110px circles overflowed between 1025px and ~1060px.
+   Let them shrink inside their column (same 110px max, same 78px on phones). */
+.category-grid{ grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.category-circle{ width: 100%; max-width: 110px; height: auto; aspect-ratio: 1 / 1; }
+@media (max-width: 1024px){ .category-grid{ grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 480px){
+  .category-grid{ grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .category-circle{ max-width: 78px; }
 }

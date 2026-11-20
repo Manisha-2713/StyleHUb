@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import User from '../models/User.js';
-import { requireAuth, signToken } from '../middleware/auth.js';
+import { BLOCKED_MESSAGE, requireAuth, signToken } from '../middleware/auth.js';
 import { HttpError, badRequest, isNonEmptyString, isValidEmail } from '../utils/http.js';
 import { env } from '../config/env.js';
 
@@ -10,7 +10,7 @@ const router = Router();
 // Slow down password guessing (skipped in tests)
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 20,
+  limit: env.authRateLimit,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   skip: () => env.isTest,
@@ -40,6 +40,8 @@ router.post('/login', authLimiter, async (req, res) => {
 
   const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+password');
   if (!user || !(await user.checkPassword(password))) throw new HttpError(401, 'Wrong email or password');
+  // only revealed after the right password, so it can't be used to probe which emails exist
+  if (user.isBlocked) throw new HttpError(403, BLOCKED_MESSAGE);
 
   res.json({ token: signToken(user), user: user.toPublic() });
 });
@@ -49,7 +51,7 @@ router.get('/me', requireAuth, (req, res) => {
 });
 
 router.put('/me', requireAuth, async (req, res) => {
-  const { name, currentPassword, newPassword } = req.body || {};
+  const { name, email, currentPassword, newPassword } = req.body || {};
   const user = await User.findById(req.user._id).select('+password');
 
   if (name !== undefined) {
@@ -57,13 +59,22 @@ router.put('/me', requireAuth, async (req, res) => {
     user.name = name.trim();
   }
 
+  // Changing email or password needs the current password
+  const passwordOk = async () => typeof currentPassword === 'string' && (await user.checkPassword(currentPassword));
+
+  if (email !== undefined && String(email).trim().toLowerCase() !== user.email) {
+    if (!isValidEmail(email)) throw badRequest('Please enter a valid email');
+    if (!(await passwordOk())) throw badRequest('Current password is incorrect');
+    const normalized = email.trim().toLowerCase();
+    if (await User.exists({ email: normalized, _id: { $ne: user._id } })) throw new HttpError(409, 'An account with this email already exists');
+    user.email = normalized;
+  }
+
   if (newPassword !== undefined) {
     if (typeof newPassword !== 'string' || newPassword.length < 6 || newPassword.length > 100) {
       throw badRequest('New password must be at least 6 characters');
     }
-    if (typeof currentPassword !== 'string' || !(await user.checkPassword(currentPassword))) {
-      throw badRequest('Current password is incorrect');
-    }
+    if (!(await passwordOk())) throw badRequest('Current password is incorrect');
     user.password = newPassword;
   }
 

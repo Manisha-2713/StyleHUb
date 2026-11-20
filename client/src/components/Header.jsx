@@ -27,7 +27,7 @@ export function Topbar() {
 }
 
 export default function Header() {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const { totals, wishlist } = useShop();
   const { openDrawer, openAuth, menuOpen, setMenuOpen } = useUI();
   const navigate = useNavigate();
@@ -43,7 +43,7 @@ export default function Header() {
   // Close the mobile menu on navigation and when growing past the mobile breakpoint
   useEffect(() => { setMenuOpen(false); }, [location.pathname, location.search, setMenuOpen]);
   useEffect(() => {
-    const onResize = () => { if (window.innerWidth > 860) setMenuOpen(false); };
+    const onResize = () => { if (window.innerWidth > 1024) setMenuOpen(false); };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, [setMenuOpen]);
@@ -79,6 +79,11 @@ export default function Header() {
                 <NavLink to={n.to} end={n.end} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>{n.label}</NavLink>
               </li>
             ))}
+            {isAdmin && (
+              <li>
+                <NavLink to="/admin" className={({ isActive }) => `nav-link nav-admin${isActive ? ' active' : ''}`}>Admin</NavLink>
+              </li>
+            )}
           </ul>
 
           <form className="nav-search" role="search" onSubmit={onSearch}>

@@ -39,15 +39,19 @@ export async function seedCatalog() {
   return toAdd.length;
 }
 
-/** Creates the admin account if it does not exist yet. */
+/**
+ * Creates the first admin from ADMIN_EMAIL / ADMIN_PASSWORD, but only when the store has no
+ * active admin at all. (Before, it re-created ADMIN_EMAIL on every start, which would add a
+ * second admin with the default password after the real admin changed their email.)
+ */
 export async function ensureAdmin() {
+  if (await User.exists({ role: 'admin', isBlocked: { $ne: true } })) return false;
   const existing = await User.findOne({ email: env.adminEmail });
   if (existing) {
-    if (existing.role !== 'admin') {
-      existing.role = 'admin';
-      await existing.save();
-    }
-    return false;
+    existing.role = 'admin';
+    existing.isBlocked = false;
+    await existing.save();
+    return true;
   }
   await User.create({ name: 'Admin', email: env.adminEmail, password: env.adminPassword, role: 'admin' });
   return true;

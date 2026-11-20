@@ -5,7 +5,8 @@ import { useUI } from '../context/UIContext.jsx';
 import { usePageTitle } from '../components/Layout.jsx';
 import { formatDate } from '../utils/format.js';
 
-export default function Profile() {
+/** Account page. `embedded` renders it inside the admin panel (/admin/profile). */
+export default function Profile({ embedded = false }) {
   usePageTitle('My Profile');
   const { user, updateProfile, logout, isAdmin } = useAuth();
   const { toast } = useUI();
@@ -14,6 +15,8 @@ export default function Profile() {
   const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
   const [nameMsg, setNameMsg] = useState('');
   const [pwMsg, setPwMsg] = useState('');
+  const [emailForm, setEmailForm] = useState({ email: '', password: '' });
+  const [emailMsg, setEmailMsg] = useState('');
   const [busy, setBusy] = useState('');
 
   const saveName = async (e) => {
@@ -26,6 +29,25 @@ export default function Profile() {
       toast('Profile updated');
     } catch (err) {
       setNameMsg(err.message);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const saveEmail = async (e) => {
+    e.preventDefault();
+    const email = emailForm.email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setEmailMsg('Please enter a valid email.');
+    if (email === user.email) return setEmailMsg('That is already your email.');
+    if (!emailForm.password) return setEmailMsg('Enter your current password to confirm.');
+    setBusy('email');
+    try {
+      await updateProfile({ email, currentPassword: emailForm.password });
+      setEmailForm({ email: '', password: '' });
+      setEmailMsg('');
+      toast('Email updated');
+    } catch (err) {
+      setEmailMsg(err.message);
     } finally {
       setBusy('');
     }
@@ -49,8 +71,8 @@ export default function Profile() {
   };
 
   return (
-    <div className="page-wrap narrow">
-      <h1 className="page-title">My Profile</h1>
+    <div className={embedded ? 'admin-profile' : 'page-wrap narrow'}>
+      <h1 className={embedded ? 'admin-title' : 'page-title'}>{embedded ? 'Admin profile' : 'My Profile'}</h1>
       <div className="card profile-card">
         <div className="auth-avatar">{user.name.charAt(0).toUpperCase()}</div>
         <p className="profile-email">{user.email}</p>
@@ -70,6 +92,23 @@ export default function Profile() {
         </div>
         <p className="form-error" role="alert">{nameMsg}</p>
         <button type="submit" className="btn btn-dark" disabled={busy === 'name' || name.trim() === user.name}>Save</button>
+      </form>
+
+      <form className="card" onSubmit={saveEmail} noValidate>
+        <h2 className="card-title">Change email</h2>
+        <p className="muted-text card-note">Currently <strong>{user.email}</strong>. You'll use the new email to log in.</p>
+        <div className="row2">
+          <div className="field">
+            <label htmlFor="pEmail">New email</label>
+            <input id="pEmail" type="email" autoComplete="email" value={emailForm.email} onChange={(e) => setEmailForm({ ...emailForm, email: e.target.value })} />
+          </div>
+          <div className="field">
+            <label htmlFor="pEmailPw">Current password</label>
+            <input id="pEmailPw" type="password" autoComplete="current-password" value={emailForm.password} onChange={(e) => setEmailForm({ ...emailForm, password: e.target.value })} />
+          </div>
+        </div>
+        <p className="form-error" role="alert">{emailMsg}</p>
+        <button type="submit" className="btn btn-dark" disabled={busy === 'email' || !emailForm.email}>Update email</button>
       </form>
 
       <form className="card" onSubmit={savePassword} noValidate>
