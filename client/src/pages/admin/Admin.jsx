@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { api, toQuery } from '../../api.js';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -7,6 +7,9 @@ import { PageLoader } from '../../components/RequireAuth.jsx';
 import { usePageTitle } from '../../components/Layout.jsx';
 import { StatusBadge } from '../Orders.jsx';
 import { formatDate, rupee } from '../../utils/format.js';
+
+// Recharts is only downloaded when the dashboard opens
+const AdminCharts = lazy(() => import('./AdminCharts.jsx'));
 
 export function AdminLayout() {
   const link = ({ isActive }) => `admin-nav-link${isActive ? ' active' : ''}`;
@@ -49,8 +52,8 @@ export function Dashboard() {
   if (!stats) return <PageLoader />;
 
   const tiles = [
-    { label: 'Revenue', value: rupee(stats.revenue), note: 'paid orders only' },
-    { label: 'COD pending', value: rupee(stats.codPending), note: 'to be collected on delivery' },
+    { label: 'Total revenue', value: rupee(stats.revenue), note: 'all time · paid orders' },
+    { label: 'COD pending', value: rupee(stats.codPending), note: 'all time · to collect on delivery' },
     { label: 'Orders', value: stats.orders, note: `${stats.ordersByStatus.Placed} waiting to ship` },
     { label: 'Products', value: stats.products },
     { label: 'Customers', value: stats.users },
@@ -76,6 +79,10 @@ export function Dashboard() {
           </Link>
         ))}
       </div>
+
+      <Suspense fallback={<div className="chart-loading skeleton" aria-busy="true" aria-label="Loading charts" />}>
+        <AdminCharts />
+      </Suspense>
 
       <div className="two-col admin-two">
         <section className="card">

@@ -8,6 +8,8 @@ const orderItemSchema = new mongoose.Schema(
     product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', required: true },
     name: { type: String, required: true },
     slug: { type: String, required: true },
+    // copied from the product at order time, for sales-by-category analytics
+    category: { type: String, default: '' },
     image: { type: String, required: true },
     size: { type: String, required: true },
     qty: { type: Number, required: true, min: 1 },

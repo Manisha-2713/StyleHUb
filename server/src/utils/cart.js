@@ -30,6 +30,7 @@ export async function buildCart(user) {
       id: String(item._id),
       productId: String(p._id),
       slug: p.slug,
+      category: p.category,
       name: p.name,
       image: p.images[0],
       size: item.size,

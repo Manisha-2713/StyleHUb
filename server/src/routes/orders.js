@@ -60,7 +60,7 @@ router.post('/', async (req, res) => {
       orderNumber: makeOrderNumber(),
       user: req.user._id,
       items: items.map((i) => ({
-        product: i.productId, name: i.name, slug: i.slug, image: i.image,
+        product: i.productId, name: i.name, slug: i.slug, category: i.category, image: i.image,
         size: i.size, qty: i.qty, price: i.price, oldPrice: i.oldPrice,
       })),
       address,

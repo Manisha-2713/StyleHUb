@@ -568,3 +568,38 @@ a.drawer-item-name{ display:block; }
 .category-form .filter-check{ margin: 2px 0 8px; }
 .row-editing td{ background: #fdf4f1; }
 .row-actions button.is-muted{ opacity: .45; }
+
+/* ---------- Sales analytics (Recharts) ---------- */
+.sr-only{ position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+.analytics{ margin: 8px 0 20px; }
+.analytics-head{ display:flex; align-items:center; justify-content:space-between; gap: 12px; flex-wrap:wrap; margin-bottom: 6px; }
+.analytics-head .card-title{ margin:0; font-size: 18px; }
+.range-picker{ display:flex; align-items:center; gap: 6px; flex-wrap:wrap; }
+.range-dates{ display:inline-flex; align-items:center; gap: 6px; }
+.range-dates input{ border: 1px solid var(--color-border); border-radius: var(--radius-full); padding: 7px 12px; font-size: 13px; font-family: inherit; background:#fff; }
+.analytics-range{ margin: 0 0 14px; }
+.analytics-totals{ margin-bottom: 16px; }
+.analytics-totals .stat-value{ font-size: 22px; }
+.chart-card{ margin-bottom: 16px; min-width: 0; }
+.chart-pair{ margin-bottom: 0; }
+.chart-pair .chart-card{ margin-bottom: 16px; }
+.chart-title{ font-size: 15px; font-weight: 700; margin: 0; color: var(--color-black); }
+.chart-sub{ font-size: 12.5px; color: var(--color-muted); margin: 2px 0 10px; }
+.chart-box{ width: 100%; min-width: 0; }
+.chart-box.tall{ height: 300px; }
+.chart-empty{ font-size: 14px; color: var(--color-muted); padding: 30px 0; text-align:center; margin:0; }
+.chart-loading{ height: 320px; margin: 8px 0 20px; border-radius: var(--radius-md); }
+.chart-tooltip{ background:#fff; border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding: 10px 12px; box-shadow: 0 8px 20px rgba(0,0,0,.08); font-size: 13px; min-width: 170px; }
+.chart-tooltip p{ margin: 3px 0; display:flex; align-items:center; gap: 8px; }
+.chart-tooltip p strong{ margin-left:auto; color: var(--color-black); }
+.chart-tooltip-title{ font-weight: 700; color: var(--color-black); }
+.chart-swatch{ width: 10px; height: 3px; border-radius: 2px; display:inline-block; }
+.chart-table{ margin-top: 10px; font-size: 13px; }
+.chart-table summary{ cursor:pointer; color: var(--color-accent); font-weight: 600; width: max-content; }
+.chart-table .table-wrap{ margin-top: 8px; max-height: 280px; overflow:auto; border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
+.recharts-wrapper:focus, .recharts-surface:focus{ outline: none; }
+@media (max-width: 480px){
+  .chart-box.tall{ height: 240px; }
+  .analytics-totals .stat-value{ font-size: 18px; }
+  .range-picker .tab{ padding: 7px 12px; }
+}

@@ -8,6 +8,7 @@ import { requireAdmin, requireAuth } from '../middleware/auth.js';
 import { HttpError, badRequest, escapeRegex, notFound, toInt } from '../utils/http.js';
 import { serializeProduct } from '../utils/products.js';
 import { releaseStock } from '../utils/stock.js';
+import { parseRange, salesAnalytics } from '../utils/analytics.js';
 
 const router = Router();
 router.use(requireAuth, requireAdmin);
@@ -49,6 +50,12 @@ router.get('/stats', async (_req, res) => {
     recentOrders,
     lowStock,
   });
+});
+
+/* ---------------- Analytics ---------------- */
+// GET /api/admin/analytics?from=YYYY-MM-DD&to=YYYY-MM-DD  (IST days, inclusive; default last 30 days)
+router.get('/analytics', async (req, res) => {
+  res.json(await salesAnalytics(parseRange(req.query)));
 });
 
 /* ---------------- Products ---------------- */
