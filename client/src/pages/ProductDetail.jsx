@@ -111,8 +111,9 @@ export default function ProductDetail() {
         </div>
 
         <div className="pdp-info">
-          <p className="pdp-category">{p.gender} · {p.category}</p>
+          {p.brand && <p className="pdp-brand">{p.brand}</p>}
           <h1 className="pdp-name">{p.name}</h1>
+          <p className="pdp-category">{p.gender} · {p.category}</p>
           <p className="product-rating pdp-rating"><span className="stars" aria-hidden="true">{stars(p.rating)}</span> {p.rating} rating</p>
 
           <div className="pdp-price">

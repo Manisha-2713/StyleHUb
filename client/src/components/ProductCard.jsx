@@ -46,6 +46,7 @@ export default function ProductCard({ product: p, badgeMode = 'default' }) {
         </button>
       </div>
       <div className="product-info">
+        {p.brand && <p className="product-brand">{p.brand}</p>}
         <Link to={`/product/${p.slug}`} className="product-name">{p.name}</Link>
         <p className="product-rating"><span className="stars" aria-hidden="true">{stars(p.rating)}</span> ({p.rating})</p>
         <div className="product-footer">

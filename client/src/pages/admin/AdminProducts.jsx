@@ -16,6 +16,9 @@ const SIZE_PRESETS = {
   'Waist (28–36)': ['28', '30', '32', '34', '36'],
   'Men shoes (UK 6–11)': ['UK 6', 'UK 7', 'UK 8', 'UK 9', 'UK 10', 'UK 11'],
   'Women shoes (UK 3–8)': ['UK 3', 'UK 4', 'UK 5', 'UK 6', 'UK 7', 'UK 8'],
+  'Kids (2–11 years)': ['2-3Y', '4-5Y', '6-7Y', '8-9Y', '10-11Y'],
+  'Toddler (0–3 years)': ['0-6M', '6-12M', '1-2Y', '2-3Y'],
+  'Kids shoes (UK 10C–2)': ['UK 10C', 'UK 11C', 'UK 12C', 'UK 13C', 'UK 1', 'UK 2'],
   'Free Size': ['Free Size'],
 };
 
@@ -108,7 +111,7 @@ export function ProductsAdmin() {
 }
 
 const EMPTY = {
-  name: '', description: '', gender: 'Men', category: 'Topwear', images: [''], price: '', oldPrice: '',
+  name: '', brand: '', description: '', gender: 'Men', category: 'Topwear', images: [''], price: '', oldPrice: '',
   badge: '', rating: '4.5', sizes: [{ label: 'M', stock: 10 }], isFeatured: false, isNewArrival: false, isOnSale: false, isActive: true,
 };
 
@@ -129,7 +132,7 @@ export function ProductForm() {
       .then(({ product: p }) => {
         setSlug(p.slug);
         setForm({
-          name: p.name, description: p.description || '', gender: p.gender, category: p.category,
+          name: p.name, brand: p.brand || '', description: p.description || '', gender: p.gender, category: p.category,
           images: p.images.length ? p.images : [''], price: String(p.price), oldPrice: String(p.oldPrice),
           badge: p.badge || '', rating: String(p.rating), sizes: p.sizes.map((s) => ({ ...s })),
           isFeatured: p.isFeatured, isNewArrival: p.isNewArrival, isOnSale: p.isOnSale, isActive: p.isActive,
@@ -194,7 +197,10 @@ export function ProductForm() {
         <div>
           <section className="card">
             <h2 className="card-title">Basic details</h2>
-            <div className="field"><label htmlFor="pfName">Name</label><input id="pfName" value={form.name} onChange={set('name')} maxLength={120} required /></div>
+            <div className="row2">
+              <div className="field"><label htmlFor="pfName">Name</label><input id="pfName" value={form.name} onChange={set('name')} maxLength={120} required /></div>
+              <div className="field"><label htmlFor="pfBrand">Brand</label><input id="pfBrand" value={form.brand} onChange={set('brand')} maxLength={60} /></div>
+            </div>
             <div className="field"><label htmlFor="pfDesc">Description</label><textarea id="pfDesc" rows={4} value={form.description} onChange={set('description')} maxLength={2000} /></div>
             <div className="row2">
               <div className="field"><label htmlFor="pfGender">Gender</label>

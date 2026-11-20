@@ -28,6 +28,7 @@ const productSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 120 },
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    brand: { type: String, default: '', trim: true, maxlength: 60 },
     description: { type: String, default: '', maxlength: 2000 },
     gender: { type: String, enum: GENDERS, required: true },
     category: { type: String, enum: CATEGORIES, required: true },

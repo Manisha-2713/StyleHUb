@@ -1,11 +1,11 @@
 import { createApp } from './app.js';
 import { connectDB, disconnectDB } from './config/db.js';
 import { env } from './config/env.js';
-import { ensureAdmin, seedProductsIfEmpty } from './seed/seed.js';
+import { ensureAdmin, seedCatalog } from './seed/seed.js';
 
 async function start() {
   const inMemory = await connectDB();
-  const seeded = await seedProductsIfEmpty();
+  const seeded = await seedCatalog();
   const adminCreated = await ensureAdmin();
 
   if (inMemory) console.log('⚠  MONGO_URI is empty: using a built-in in-memory database (data resets on restart).');

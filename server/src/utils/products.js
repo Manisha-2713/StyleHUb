@@ -26,10 +26,10 @@ export function buildBaseQuery({ section, q }) {
 
   const terms = String(q || '').trim().slice(0, 80).split(/\s+/).filter(Boolean).slice(0, 6);
   if (terms.length) {
-    // every word must match the name, category or gender (word-start match, so "men" ≠ "women")
+    // every word must match the name, brand, category or gender (word-start match, so "men" ≠ "women")
     query.$and = terms.map((t) => {
       const rx = new RegExp(`(^|[^a-z])${escapeRegex(t)}`, 'i');
-      return { $or: [{ name: rx }, { category: rx }, { gender: rx }] };
+      return { $or: [{ name: rx }, { brand: rx }, { category: rx }, { gender: rx }] };
     });
   }
   return query;
@@ -74,6 +74,7 @@ export function serializeProduct(p) {
     id: String(p._id),
     name: p.name,
     slug: p.slug,
+    brand: p.brand || '',
     description: p.description,
     gender: p.gender,
     category: p.category,

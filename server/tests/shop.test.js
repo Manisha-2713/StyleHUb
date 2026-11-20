@@ -2,6 +2,7 @@ import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { api, loginAdmin, registerUser, setupDB, teardownDB, validAddress } from './helpers.js';
 import Product from '../src/models/Product.js';
+import { productSeed } from '../src/seed/products.data.js';
 
 before(setupDB);
 after(teardownDB);
@@ -197,7 +198,7 @@ describe('admin', () => {
     assert.equal((await api().post('/api/admin/products').set(admin).send({ ...body, sizes: [] })).status, 400);
 
     const kids = await api().get('/api/products?gender=Kids');
-    assert.equal(kids.body.total, 2);
+    assert.equal(kids.body.total, productSeed.filter((p) => p.gender === 'Kids').length + 2);
 
     assert.equal((await api().delete(`/api/admin/products/${id}`).set(admin)).status, 200);
     assert.equal((await api().get('/api/products/kids-denim-dungaree')).status, 404);

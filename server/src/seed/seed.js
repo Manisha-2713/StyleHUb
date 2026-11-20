@@ -1,16 +1,41 @@
 import { fileURLToPath } from 'node:url';
+import mongoose from 'mongoose';
 import Product from '../models/Product.js';
 import User from '../models/User.js';
 import { productSeed } from './products.data.js';
 import { env } from '../config/env.js';
 
-/** Inserts products only if the collection is empty. */
-export async function seedProductsIfEmpty() {
-  const count = await Product.countDocuments();
-  if (count > 0) return 0;
+// Remembers which catalog slugs were ever seeded, so a restart never re-adds
+// a product an admin deleted, and new catalog products still get added.
+const SeedState = mongoose.models.SeedState || mongoose.model(
+  'SeedState',
+  new mongoose.Schema({ _id: String, slugs: [String] }, { versionKey: false }),
+  'seedstate'
+);
+
+/**
+ * Adds catalog products that have never been seeded before. Safe to run on every start:
+ * existing products (and admin edits to them) are never touched, and nothing is duplicated.
+ */
+export async function seedCatalog() {
+  const [state, existing] = await Promise.all([
+    SeedState.findById('catalog').lean(),
+    Product.find().select('slug').lean(),
+  ]);
+  const existingSlugs = new Set(existing.map((p) => p.slug));
+  // Databases seeded by the older version have no state yet: their products count as seeded.
+  const seeded = new Set(state ? state.slugs : existingSlugs);
+
+  const toAdd = productSeed.filter((p) => !seeded.has(p.slug) && !existingSlugs.has(p.slug));
   // create() (not insertMany) so the slug/discount hooks run
-  await Product.create(productSeed);
-  return productSeed.length;
+  if (toAdd.length) await Product.create(toAdd);
+
+  await SeedState.updateOne(
+    { _id: 'catalog' },
+    { $addToSet: { slugs: { $each: [...existingSlugs, ...productSeed.map((p) => p.slug)] } } },
+    { upsert: true }
+  );
+  return toAdd.length;
 }
 
 /** Creates the admin account if it does not exist yet. */
@@ -31,6 +56,7 @@ export async function ensureAdmin() {
 export async function reseedProducts() {
   await Product.deleteMany({});
   await Product.create(productSeed);
+  await SeedState.updateOne({ _id: 'catalog' }, { $set: { slugs: productSeed.map((p) => p.slug) } }, { upsert: true });
   return productSeed.length;
 }
 

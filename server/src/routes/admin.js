@@ -52,6 +52,7 @@ function cleanProductInput(body = {}, { partial = false } = {}) {
     if (typeof body.name !== 'string' || !body.name.trim() || body.name.length > 120) throw badRequest('Product name is required');
     out.name = body.name.trim();
   }
+  if (has('brand')) out.brand = String(body.brand).trim().slice(0, 60);
   if (has('description')) out.description = String(body.description).slice(0, 2000);
   if (need('gender')) {
     if (!GENDERS.includes(body.gender)) throw badRequest(`Gender must be one of: ${GENDERS.join(', ')}`);
