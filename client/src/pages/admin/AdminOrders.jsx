@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { api, toQuery } from '../../api.js';
+import { api, apiDownload, toQuery } from '../../api.js';
+import { useUI } from '../../context/UIContext.jsx';
 import { PageLoader } from '../../components/RequireAuth.jsx';
 import { usePageTitle } from '../../components/Layout.jsx';
 import { StatusBadge } from '../Orders.jsx';
@@ -17,6 +18,8 @@ export default function OrdersAdmin() {
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const { toast } = useUI();
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -31,11 +34,27 @@ export default function OrdersAdmin() {
   const replaceOrder = (updated) =>
     setData((cur) => ({ ...cur, orders: cur.orders.map((o) => (o._id === updated._id ? updated : o)) }));
 
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      const name = await apiDownload(`/admin/export/orders.csv${toQuery({ status, q })}`, 'stylehub-orders.csv');
+      toast(`Downloaded ${name}`);
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <>
       <div className="admin-head">
         <h1 className="admin-title">Orders {data && <span className="title-count">({data.total})</span>}</h1>
-        <input className="admin-search" type="search" placeholder="Search order number" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
+        <div className="admin-head-actions">
+          <input className="admin-search wide" type="search" placeholder="Order no., customer name or email" aria-label="Search orders"
+            value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
+          <button type="button" className="btn btn-outline" onClick={exportCsv} disabled={exporting}>{exporting ? 'Exporting…' : 'Export CSV'}</button>
+        </div>
       </div>
 
       <div className="tabs" role="tablist">

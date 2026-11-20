@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { api, toQuery } from '../../api.js';
+import { api, apiDownload, apiUpload, toQuery } from '../../api.js';
 import { useUI } from '../../context/UIContext.jsx';
 import { PageLoader } from '../../components/RequireAuth.jsx';
 import { usePageTitle } from '../../components/Layout.jsx';
@@ -22,24 +22,42 @@ const SIZE_PRESETS = {
   'Free Size': ['Free Size'],
 };
 
+// A pasted http(s) link or an uploaded /uploads/… path
+const isImageSrc = (s) => typeof s === 'string' && (/^https?:\/\/\S+$/i.test(s.trim()) || /^\/uploads\/[a-f0-9]{32}\.(jpg|png|webp)$/.test(s.trim()));
+
 export function ProductsAdmin() {
   usePageTitle('Admin · Products');
   const { toast } = useUI();
   const [q, setQ] = useState('');
+  const [category, setCategory] = useState('');
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
+  const [exporting, setExporting] = useState(false);
+  const { categories } = useCategories();
 
   useEffect(() => {
     const ctrl = new AbortController();
     const t = setTimeout(() => {
-      api(`/admin/products${toQuery({ q, page, limit: 20 })}`, { signal: ctrl.signal })
+      api(`/admin/products${toQuery({ q, category, page, limit: 20 })}`, { signal: ctrl.signal })
         .then(setData)
         .catch((e) => { if (e.name !== 'AbortError') setError(e.message); });
     }, 250);
     return () => { clearTimeout(t); ctrl.abort(); };
-  }, [q, page, reload]);
+  }, [q, category, page, reload]);
+
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      const name = await apiDownload(`/admin/export/products.csv${toQuery({ q, category })}`, 'stylehub-products.csv');
+      toast(`Downloaded ${name}`);
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const remove = async (p) => {
     if (!window.confirm(`Delete "${p.name}"? This can't be undone. Past orders keep their copy of the product.`)) return;
@@ -57,7 +75,12 @@ export function ProductsAdmin() {
       <div className="admin-head">
         <h1 className="admin-title">Products {data && <span className="title-count">({data.total})</span>}</h1>
         <div className="admin-head-actions">
-          <input className="admin-search" type="search" placeholder="Search products" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
+          <input className="admin-search" type="search" placeholder="Search name or brand" aria-label="Search products" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
+          <select className="admin-select" aria-label="Filter by category" value={category} onChange={(e) => { setCategory(e.target.value); setPage(1); }}>
+            <option value="">All categories</option>
+            {categories.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
+          </select>
+          <button type="button" className="btn btn-outline" onClick={exportCsv} disabled={exporting}>{exporting ? 'Exporting…' : 'Export CSV'}</button>
           <Link to="/admin/products/new" className="btn btn-dark">+ Add product</Link>
         </div>
       </div>
@@ -129,6 +152,24 @@ export function ProductForm() {
   const [slug, setSlug] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(null); // index of the image row being uploaded
+
+  const uploadImage = async (i, file, input) => {
+    if (!file) return;
+    input.value = ''; // allow picking the same file again
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) return toast('Please choose a JPG, PNG or WebP image');
+    if (file.size > 2 * 1024 * 1024) return toast('Image must be 2 MB or smaller');
+    setUploading(i);
+    try {
+      const { url } = await apiUpload('/admin/uploads', file);
+      setForm((f) => ({ ...f, images: f.images.map((x, j) => (j === i ? url : x)) }));
+      toast('Image uploaded');
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setUploading(null);
+    }
+  };
 
   useEffect(() => {
     if (isNew) { setForm(EMPTY); return; }
@@ -255,11 +296,20 @@ export function ProductForm() {
         <aside>
           <section className="card">
             <h2 className="card-title">Images</h2>
-            {form.images[0] && /^https?:\/\//.test(form.images[0]) && <img className="admin-preview" src={form.images[0]} alt="Preview" />}
+            {isImageSrc(form.images[0]) && <img className="admin-preview" src={form.images[0]} alt="Main product photo preview" />}
+            <p className="muted-text card-note">Paste an image link, or upload a JPG, PNG or WebP (max 2 MB). The first image is the main photo.</p>
             {form.images.map((src, i) => (
               <div className="image-row" key={i}>
-                <input aria-label={`Image URL ${i + 1}`} type="url" value={src} onChange={(e) => setImage(i, e.target.value)} placeholder="https://…" />
-                {form.images.length > 1 && <button type="button" className="text-danger" onClick={() => setForm((f) => ({ ...f, images: f.images.filter((_, j) => j !== i) }))}>×</button>}
+                <span className="image-thumb">{isImageSrc(src) ? <img src={src} alt="" /> : <span aria-hidden="true">{i + 1}</span>}</span>
+                <input aria-label={`Image ${i + 1} link`} type="text" inputMode="url" value={src} onChange={(e) => setImage(i, e.target.value)} placeholder="https://… or upload" />
+                <label className={`btn btn-outline small upload-btn${uploading === i ? ' is-busy' : ''}`}>
+                  {uploading === i ? 'Uploading…' : 'Upload'}
+                  <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label={`Upload image ${i + 1}`}
+                    disabled={uploading !== null} onChange={(e) => uploadImage(i, e.target.files[0], e.target)} />
+                </label>
+                {form.images.length > 1 && (
+                  <button type="button" className="text-danger" aria-label={`Remove image ${i + 1}`} onClick={() => setForm((f) => ({ ...f, images: f.images.filter((_, j) => j !== i) }))}>×</button>
+                )}
               </div>
             ))}
             {form.images.length < 8 && <button type="button" className="btn btn-outline small" onClick={() => setForm((f) => ({ ...f, images: [...f.images, ''] }))}>+ Add image</button>}

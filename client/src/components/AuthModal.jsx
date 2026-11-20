@@ -12,6 +12,7 @@ export default function AuthModal() {
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' });
   const firstInput = useRef(null);
+  const modalRef = useRef(null);
   const location = useLocation();
   const navigate = useNavigate();
   const open = Boolean(authView);
@@ -19,7 +20,13 @@ export default function AuthModal() {
 
   useEffect(() => {
     setError('');
-    if (open && view !== 'profile') setTimeout(() => firstInput.current?.focus(), 50);
+    if (!open || view === 'profile') return undefined;
+    // Focus the first field once the popup is open — but never pull focus away from a field the
+    // user (or a password manager) already moved to, which sent their typing into the wrong box.
+    const t = setTimeout(() => {
+      if (!modalRef.current?.contains(document.activeElement)) firstInput.current?.focus();
+    }, 50);
+    return () => clearTimeout(t);
   }, [open, view]);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -76,7 +83,7 @@ export default function AuthModal() {
 
   return (
     <div className={`auth-overlay${open ? ' open' : ''}`} onClick={(e) => e.target === e.currentTarget && closeAuth()} aria-hidden={!open}>
-      <div className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+      <div className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="authTitle" ref={modalRef}>
         <button type="button" className="auth-close" aria-label="Close" onClick={closeAuth}>&times;</button>
 
         {view === 'login' && (

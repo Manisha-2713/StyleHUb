@@ -1,4 +1,8 @@
 import 'dotenv/config';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const serverRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 const isProd = process.env.NODE_ENV === 'production';
 const isTest = process.env.NODE_ENV === 'test';
@@ -19,4 +23,6 @@ export const env = {
   adminPassword: process.env.ADMIN_PASSWORD || 'Admin@123',
   // login/sign-up attempts allowed per IP every 15 minutes
   authRateLimit: Number(process.env.AUTH_RATE_LIMIT) || 20,
+  // where uploaded product images are stored (served at /uploads)
+  uploadDir: path.resolve(process.env.UPLOAD_DIR || path.join(serverRoot, 'uploads')),
 };

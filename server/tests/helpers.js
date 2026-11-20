@@ -1,8 +1,13 @@
 // Must run before the app modules load, so they see the test environment.
+import os from 'node:os';
+import path from 'node:path';
+
 process.env.NODE_ENV = 'test';
 process.env.MONGO_URI = '';
 process.env.ADMIN_EMAIL = 'admin@stylehub.com';
 process.env.ADMIN_PASSWORD = 'Admin@123';
+// uploads go to a throwaway folder, never the real server/uploads
+process.env.UPLOAD_DIR = path.join(os.tmpdir(), `stylehub-test-uploads-${process.pid}`);
 
 const { default: request } = await import('supertest');
 const { createApp } = await import('../src/app.js');

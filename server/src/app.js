@@ -33,6 +33,9 @@ export function createApp() {
   app.use(cors({ origin: env.clientUrl.split(',').map((s) => s.trim()) }));
   app.use(express.json({ limit: '100kb' }));
 
+  // Uploaded product images (random names, images only — see routes/uploads.js)
+  app.use('/uploads', express.static(env.uploadDir, { index: false, dotfiles: 'deny', maxAge: '7d', immutable: true }));
+
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
   app.use('/api/auth', authRoutes);
   app.use('/api/products', productRoutes);

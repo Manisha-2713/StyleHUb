@@ -9,9 +9,14 @@ import { HttpError, badRequest, escapeRegex, notFound, toInt } from '../utils/ht
 import { serializeProduct } from '../utils/products.js';
 import { releaseStock } from '../utils/stock.js';
 import { parseRange, salesAnalytics } from '../utils/analytics.js';
+import { istDateTime, sendCsv } from '../utils/csv.js';
+import uploadRoutes, { UPLOADED_IMAGE } from './uploads.js';
 
 const router = Router();
 router.use(requireAuth, requireAdmin);
+
+// POST /api/admin/uploads — product image upload (admins only, via the guard above)
+router.use('/uploads', uploadRoutes);
 
 /* ---------------- Dashboard ---------------- */
 router.get('/stats', async (_req, res) => {
@@ -59,7 +64,8 @@ router.get('/analytics', async (req, res) => {
 });
 
 /* ---------------- Products ---------------- */
-const isUrl = (s) => typeof s === 'string' && /^https?:\/\/\S+$/i.test(s.trim()) && s.length <= 1000;
+// a pasted http(s) link, or an image uploaded through /api/admin/uploads
+const isUrl = (s) => typeof s === 'string' && s.length <= 1000 && (/^https?:\/\/\S+$/i.test(s.trim()) || UPLOADED_IMAGE.test(s.trim()));
 
 function cleanProductInput(body = {}, { partial = false } = {}) {
   const out = {};
@@ -134,11 +140,20 @@ async function uniqueSlug(name, excludeId) {
   return slug;
 }
 
-router.get('/products', async (req, res) => {
+/** Admin product list filters (?q= name/brand, ?category=), shared by the list and the CSV export. */
+function productListFilter(query) {
   const filter = {};
-  const q = String(req.query.q || '').trim().slice(0, 80);
-  if (q) filter.name = new RegExp(escapeRegex(q), 'i');
-  if (req.query.category) filter.category = String(req.query.category);
+  const q = String(query.q || '').trim().slice(0, 80);
+  if (q) {
+    const rx = new RegExp(escapeRegex(q), 'i');
+    filter.$or = [{ name: rx }, { brand: rx }];
+  }
+  if (query.category) filter.category = String(query.category);
+  return filter;
+}
+
+router.get('/products', async (req, res) => {
+  const filter = productListFilter(req.query);
   const limit = Math.min(Math.max(toInt(req.query.limit, 20), 1), 100);
   const page = Math.max(toInt(req.query.page, 1), 1);
 
@@ -268,11 +283,28 @@ const NEXT_STATUS = {
   Cancelled: [],
 };
 
-router.get('/orders', async (req, res) => {
+/**
+ * Admin order filters, shared by the list and the CSV export:
+ * ?status=  and  ?q= order number, delivery name, or the customer's account name / email.
+ */
+async function orderListFilter(query) {
   const filter = {};
-  if (ORDER_STATUSES.includes(req.query.status)) filter.status = req.query.status;
-  const q = String(req.query.q || '').trim().slice(0, 40);
-  if (q) filter.orderNumber = new RegExp(escapeRegex(q), 'i');
+  if (ORDER_STATUSES.includes(query.status)) filter.status = query.status;
+  const q = String(query.q || '').trim().slice(0, 80);
+  if (q) {
+    const rx = new RegExp(escapeRegex(q), 'i');
+    const customers = await User.find({ $or: [{ name: rx }, { email: rx }] }).select('_id').limit(500).lean();
+    filter.$or = [
+      { orderNumber: rx },
+      { 'address.fullName': rx },
+      ...(customers.length ? [{ user: { $in: customers.map((c) => c._id) } }] : []),
+    ];
+  }
+  return filter;
+}
+
+router.get('/orders', async (req, res) => {
+  const filter = await orderListFilter(req.query);
   const limit = Math.min(Math.max(toInt(req.query.limit, 20), 1), 100);
   const page = Math.max(toInt(req.query.page, 1), 1);
 
@@ -281,6 +313,37 @@ router.get('/orders', async (req, res) => {
     Order.countDocuments(filter),
   ]);
   res.json({ orders, total, page, pages: Math.max(Math.ceil(total / limit), 1) });
+});
+
+/* ---------------- CSV exports (same filters as the lists) ---------------- */
+const EXPORT_LIMIT = 20000;
+const today = () => istDateTime(new Date()).slice(0, 10);
+
+router.get('/export/products.csv', async (req, res) => {
+  const products = await Product.find(productListFilter(req.query)).sort({ category: 1, name: 1 }).limit(EXPORT_LIMIT).lean();
+  const header = ['ID', 'Name', 'Brand', 'Slug', 'Gender', 'Category', 'Price (INR)', 'MRP (INR)', 'Discount %', 'Rating',
+    'Total stock', 'Stock by size', 'Badge', 'Featured', 'New arrival', 'On sale', 'Visible', 'Images', 'Created'];
+  const yes = (b) => (b ? 'Yes' : 'No');
+  const rows = products.map((p) => [
+    String(p._id), p.name, p.brand || '', p.slug, p.gender, p.category, p.price, p.oldPrice, p.discountPercent, p.rating,
+    p.sizes.reduce((n, s) => n + s.stock, 0), p.sizes.map((s) => `${s.label}: ${s.stock}`).join('; '), p.badge || '',
+    yes(p.isFeatured), yes(p.isNewArrival), yes(p.isOnSale), yes(p.isActive), p.images.join(' '), istDateTime(p.createdAt),
+  ]);
+  sendCsv(res, `stylehub-products-${today()}.csv`, header, rows);
+});
+
+router.get('/export/orders.csv', async (req, res) => {
+  const orders = await Order.find(await orderListFilter(req.query))
+    .sort({ createdAt: -1 }).limit(EXPORT_LIMIT).populate('user', 'name email').lean();
+  const header = ['Order number', 'Placed (IST)', 'Customer', 'Customer email', 'Deliver to', 'Phone', 'Address', 'City', 'State',
+    'Pincode', 'Items', 'Units', 'MRP (INR)', 'Discount (INR)', 'Shipping (INR)', 'Total (INR)', 'Status', 'Payment method', 'Payment status'];
+  const rows = orders.map((o) => [
+    o.orderNumber, istDateTime(o.createdAt), o.user?.name || 'Deleted user', o.user?.email || '', o.address.fullName,
+    o.address.phone, o.address.addressLine, o.address.city, o.address.state, o.address.pincode,
+    o.items.map((i) => `${i.name} (${i.size}) x${i.qty}`).join('; '), o.items.reduce((n, i) => n + i.qty, 0),
+    o.amounts.mrp, o.amounts.discount, o.amounts.shipping, o.amounts.total, o.status, o.paymentMethod, o.paymentStatus || 'Pending',
+  ]);
+  sendCsv(res, `stylehub-orders-${today()}.csv`, header, rows);
 });
 
 router.patch('/orders/:id/status', async (req, res) => {
