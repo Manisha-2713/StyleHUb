@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import Product from '../models/Product.js';
+import { categoryNames } from '../models/Category.js';
 import { notFound, toInt } from '../utils/http.js';
 import { buildBaseQuery, buildFilterQuery, getSort, serializeProduct } from '../utils/products.js';
 
@@ -24,16 +25,17 @@ function sortSizes(a, b) {
  * &page=1 &limit=24
  */
 router.get('/', async (req, res) => {
-  const base = buildBaseQuery(req.query);
+  const base = await buildBaseQuery(req.query);
   const query = buildFilterQuery(base, req.query);
   const limit = Math.min(Math.max(toInt(req.query.limit, 24), 1), 60);
   const page = Math.max(toInt(req.query.page, 1), 1);
 
-  const [items, total, facetDocs] = await Promise.all([
+  const [items, total, facetDocs, categoryOrder] = await Promise.all([
     Product.find(query).sort(getSort(req.query.sort)).skip((page - 1) * limit).limit(limit).lean(),
     Product.countDocuments(query),
     // facets come from the base context so the sidebar options don't vanish when you tick one
     Product.find(base).select('gender category sizes price').lean(),
+    categoryNames(),
   ]);
 
   const count = (key) => {
@@ -52,7 +54,10 @@ router.get('/', async (req, res) => {
     pages: Math.max(Math.ceil(total / limit), 1),
     facets: {
       genders: count('gender'),
-      categories: count('category'),
+      // categories from the database, in the admin's sort order, that have products here
+      categories: categoryOrder
+        .map((name) => ({ value: name, count: facetDocs.filter((d) => d.category === name).length }))
+        .filter((c) => c.count > 0),
       sizes: [...sizeSet].sort(sortSizes),
       price: { min: prices.length ? Math.min(...prices) : 0, max: prices.length ? Math.max(...prices) : 0 },
     },

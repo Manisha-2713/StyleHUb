@@ -24,6 +24,7 @@ export function AdminLayout() {
         <p className="admin-nav-title">Admin Panel</p>
         <NavLink to="/admin" end className={link}>Dashboard</NavLink>
         <NavLink to="/admin/products" className={link}>Products</NavLink>
+        <NavLink to="/admin/categories" className={link}>Categories</NavLink>
         <NavLink to="/admin/orders" className={link}>Orders</NavLink>
         <NavLink to="/admin/users" className={link}>Users</NavLink>
         <NavLink to="/admin/profile" className={link}>Profile</NavLink>

@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import Product from '../models/Product.js';
 import User from '../models/User.js';
 import Order from '../models/Order.js';
+import Category, { DEFAULT_CATEGORIES } from '../models/Category.js';
 import { productSeed } from './products.data.js';
 import { env } from '../config/env.js';
 
@@ -13,6 +14,25 @@ const SeedState = mongoose.models.SeedState || mongoose.model(
   new mongoose.Schema({ _id: String, slugs: [String] }, { versionKey: false }),
   'seedstate'
 );
+
+/**
+ * Creates the default categories on first start, and a category for any name products
+ * already use (so older databases keep working). Never touches existing categories.
+ */
+export async function seedCategories() {
+  let created = 0;
+  if ((await Category.estimatedDocumentCount()) === 0) {
+    await Category.create(DEFAULT_CATEGORIES);
+    created += DEFAULT_CATEGORIES.length;
+  }
+  const used = await Product.distinct('category');
+  const known = new Set((await Category.find().select('name').lean()).map((c) => c.name));
+  for (const name of used.filter((n) => n && !known.has(n))) {
+    await Category.create({ name, sortOrder: 1000 });
+    created += 1;
+  }
+  return created;
+}
 
 /**
  * Adds catalog products that have never been seeded before. Safe to run on every start:
@@ -74,6 +94,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   try {
     await connectDB();
+    await seedCategories();
     const n = await reseedProducts();
     const created = await ensureAdmin();
     console.log(`Seeded ${n} products.${created ? ` Admin created: ${env.adminEmail}` : ''}`);

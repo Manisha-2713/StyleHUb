@@ -5,10 +5,10 @@ import { useUI } from '../../context/UIContext.jsx';
 import { PageLoader } from '../../components/RequireAuth.jsx';
 import { usePageTitle } from '../../components/Layout.jsx';
 import { rupee } from '../../utils/format.js';
+import useCategories from '../../hooks/useCategories.js';
 
-// Keep in sync with server/src/models/Product.js
+// Keep in sync with server/src/models/Product.js (categories come from the database)
 const GENDERS = ['Men', 'Women', 'Unisex', 'Kids'];
-const CATEGORIES = ['Topwear', 'Bottomwear', 'Dresses', 'Ethnic Wear', 'Winter Wear', 'Nightwear', 'Footwear', 'Bags', 'Watches', 'Jewellery', 'Eyewear', 'Accessories'];
 const BADGES = ['', 'New', 'Best Seller', 'Sale'];
 const SIZE_PRESETS = {
   'Clothing (S–XXL)': ['S', 'M', 'L', 'XL', 'XXL'],
@@ -111,7 +111,7 @@ export function ProductsAdmin() {
 }
 
 const EMPTY = {
-  name: '', brand: '', description: '', gender: 'Men', category: 'Topwear', images: [''], price: '', oldPrice: '',
+  name: '', brand: '', description: '', gender: 'Men', category: '', images: [''], price: '', oldPrice: '',
   badge: '', rating: '4.5', sizes: [{ label: 'M', stock: 10 }], isFeatured: false, isNewArrival: false, isOnSale: false, isActive: true,
 };
 
@@ -122,6 +122,10 @@ export function ProductForm() {
   const navigate = useNavigate();
   const { toast } = useUI();
   const [form, setForm] = useState(isNew ? EMPTY : null);
+  const { categories, error: catError } = useCategories();
+  useEffect(() => {
+    if (form && !form.category && categories.length) setForm((f) => ({ ...f, category: categories[0].name }));
+  }, [form, categories]);
   const [slug, setSlug] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -207,7 +211,14 @@ export function ProductForm() {
                 <select id="pfGender" value={form.gender} onChange={set('gender')}>{GENDERS.map((g) => <option key={g}>{g}</option>)}</select>
               </div>
               <div className="field"><label htmlFor="pfCat">Category</label>
-                <select id="pfCat" value={form.category} onChange={set('category')}>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>
+                <select id="pfCat" value={form.category} onChange={set('category')}>
+                  {!categories.length && <option value="">Loading…</option>}
+                  {/* keep the product's current category selectable even if it was renamed meanwhile */}
+                  {form.category && categories.length > 0 && !categories.some((c) => c.name === form.category) && <option>{form.category}</option>}
+                  {categories.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
+                </select>
+                {catError && <p className="form-error">{catError}</p>}
+                <Link to="/admin/categories" className="field-link">Manage categories</Link>
               </div>
             </div>
           </section>

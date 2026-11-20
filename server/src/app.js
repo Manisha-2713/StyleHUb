@@ -7,6 +7,7 @@ import helmet from 'helmet';
 import { env } from './config/env.js';
 import authRoutes from './routes/auth.js';
 import productRoutes from './routes/products.js';
+import categoryRoutes from './routes/categories.js';
 import cartRoutes from './routes/cart.js';
 import wishlistRoutes from './routes/wishlist.js';
 import orderRoutes from './routes/orders.js';
@@ -35,6 +36,7 @@ export function createApp() {
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
   app.use('/api/auth', authRoutes);
   app.use('/api/products', productRoutes);
+  app.use('/api/categories', categoryRoutes);
   app.use('/api/cart', cartRoutes);
   app.use('/api/wishlist', wishlistRoutes);
   app.use('/api/orders', orderRoutes);

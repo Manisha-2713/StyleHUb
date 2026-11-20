@@ -1,10 +1,11 @@
 import { createApp } from './app.js';
 import { connectDB, disconnectDB } from './config/db.js';
 import { env } from './config/env.js';
-import { ensureAdmin, migrateOrders, seedCatalog } from './seed/seed.js';
+import { ensureAdmin, migrateOrders, seedCatalog, seedCategories } from './seed/seed.js';
 
 async function start() {
   const inMemory = await connectDB();
+  await seedCategories(); // products are validated against categories, so these come first
   const seeded = await seedCatalog();
   const adminCreated = await ensureAdmin();
   const migrated = await migrateOrders();

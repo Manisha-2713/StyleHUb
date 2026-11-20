@@ -1,13 +1,7 @@
 import mongoose from 'mongoose';
+import Category from './Category.js';
 
 export const GENDERS = ['Men', 'Women', 'Unisex', 'Kids'];
-export const CATEGORIES = [
-  'Topwear', 'Bottomwear', 'Dresses', 'Ethnic Wear', 'Winter Wear', 'Nightwear',
-  'Footwear', 'Bags', 'Watches', 'Jewellery', 'Eyewear', 'Accessories',
-];
-// Categories shown on the Accessories page
-export const ACCESSORY_CATEGORIES = ['Bags', 'Watches', 'Jewellery', 'Eyewear', 'Accessories'];
-
 const sizeSchema = new mongoose.Schema(
   {
     label: { type: String, required: true, trim: true },
@@ -31,7 +25,16 @@ const productSchema = new mongoose.Schema(
     brand: { type: String, default: '', trim: true, maxlength: 60 },
     description: { type: String, default: '', maxlength: 2000 },
     gender: { type: String, enum: GENDERS, required: true },
-    category: { type: String, enum: CATEGORIES, required: true },
+    // name of a Category document (managed by admins)
+    category: {
+      type: String,
+      required: true,
+      trim: true,
+      validate: {
+        validator: async (name) => Boolean(await Category.exists({ name })),
+        message: (props) => `Unknown category "${props.value}"`,
+      },
+    },
     images: {
       type: [String],
       validate: { validator: (v) => v.length > 0, message: 'At least one image is required' },

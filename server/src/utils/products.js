@@ -1,10 +1,10 @@
-import { ACCESSORY_CATEGORIES } from '../models/Product.js';
+import { categoryNames } from '../models/Category.js';
 import { escapeRegex, toInt, toList } from './http.js';
 
+// 'accessories' is resolved from the Category collection (categories flagged showInAccessories)
 export const SECTIONS = {
   men: { gender: 'Men' },
   women: { gender: 'Women' },
-  accessories: { category: { $in: ACCESSORY_CATEGORIES } },
   new: { isNewArrival: true },
   sale: { isOnSale: true },
   featured: { isFeatured: true },
@@ -20,9 +20,10 @@ const SORTS = {
 };
 
 /** Section + search text: the "context" a page is browsing. Facets are built from this. */
-export function buildBaseQuery({ section, q }) {
+export async function buildBaseQuery({ section, q }) {
   const query = { isActive: true };
-  if (section && SECTIONS[section]) Object.assign(query, SECTIONS[section]);
+  if (section === 'accessories') query.category = { $in: await categoryNames({ showInAccessories: true }) };
+  else if (section && SECTIONS[section]) Object.assign(query, SECTIONS[section]);
 
   const terms = String(q || '').trim().slice(0, 80).split(/\s+/).filter(Boolean).slice(0, 6);
   if (terms.length) {

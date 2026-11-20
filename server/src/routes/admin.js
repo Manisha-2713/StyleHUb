@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
-import Product, { CATEGORIES, GENDERS, slugify } from '../models/Product.js';
+import Product, { GENDERS, slugify } from '../models/Product.js';
+import Category, { categoryKey } from '../models/Category.js';
 import Order, { ORDER_STATUSES, PAYMENT_STATUSES } from '../models/Order.js';
 import User from '../models/User.js';
 import { requireAdmin, requireAuth } from '../middleware/auth.js';
-import { badRequest, escapeRegex, notFound, toInt } from '../utils/http.js';
+import { HttpError, badRequest, escapeRegex, notFound, toInt } from '../utils/http.js';
 import { serializeProduct } from '../utils/products.js';
 import { releaseStock } from '../utils/stock.js';
 
@@ -69,8 +70,9 @@ function cleanProductInput(body = {}, { partial = false } = {}) {
     out.gender = body.gender;
   }
   if (need('category')) {
-    if (!CATEGORIES.includes(body.category)) throw badRequest(`Category must be one of: ${CATEGORIES.join(', ')}`);
-    out.category = body.category;
+    // checked against the Category collection by the Product model
+    if (typeof body.category !== 'string' || !body.category.trim()) throw badRequest('Please choose a category');
+    out.category = body.category.trim();
   }
   if (need('images')) {
     const imgs = (Array.isArray(body.images) ? body.images : [body.images]).filter(Boolean).map((s) => String(s).trim());
@@ -173,6 +175,81 @@ router.delete('/products/:id', async (req, res) => {
   const p = await Product.findByIdAndDelete(req.params.id);
   if (!p) throw notFound('Product not found');
   // past orders keep their own copy of name/price/image, so they stay intact
+  res.json({ ok: true });
+});
+
+/* ---------------- Categories ---------------- */
+function cleanCategoryInput(body = {}, { partial = false } = {}) {
+  const out = {};
+  if (!partial || body.name !== undefined) {
+    const name = typeof body.name === 'string' ? body.name.trim().replace(/\s+/g, ' ') : '';
+    if (!name || name.length > 40) throw badRequest('Category name is required (up to 40 characters)');
+    out.name = name;
+  }
+  if (body.description !== undefined) out.description = String(body.description).trim().slice(0, 300);
+  if (body.sortOrder !== undefined) {
+    const n = Number(body.sortOrder);
+    if (!Number.isFinite(n)) throw badRequest('Sort order must be a number');
+    out.sortOrder = Math.round(n);
+  }
+  if (body.showInAccessories !== undefined) out.showInAccessories = Boolean(body.showInAccessories);
+  return out;
+}
+
+async function assertNameFree(name, exceptId) {
+  const clash = await Category.findOne({ key: categoryKey(name), ...(exceptId ? { _id: { $ne: exceptId } } : {}) }).lean();
+  if (clash) throw new HttpError(409, `A category called "${clash.name}" already exists`);
+}
+
+router.get('/categories', async (_req, res) => {
+  const [cats, counts] = await Promise.all([
+    Category.find().sort({ sortOrder: 1, name: 1 }).lean(),
+    Product.aggregate([{ $group: { _id: '$category', n: { $sum: 1 } } }]),
+  ]);
+  const byName = new Map(counts.map((c) => [c._id, c.n]));
+  res.json({ categories: cats.map((c) => ({ ...c, id: String(c._id), productCount: byName.get(c.name) || 0 })) });
+});
+
+router.post('/categories', async (req, res) => {
+  const data = cleanCategoryInput(req.body);
+  await assertNameFree(data.name);
+  if (data.sortOrder === undefined) {
+    const last = await Category.findOne().sort({ sortOrder: -1 }).lean();
+    data.sortOrder = (last?.sortOrder || 0) + 10;
+  }
+  const cat = await Category.create(data);
+  res.status(201).json({ category: { ...cat.toObject(), id: String(cat._id), productCount: 0 } });
+});
+
+/** Edit a category. Renaming also renames it on every product, so nothing is orphaned. */
+router.put('/categories/:id', async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw notFound('Category not found');
+  const cat = await Category.findById(req.params.id);
+  if (!cat) throw notFound('Category not found');
+  const data = cleanCategoryInput(req.body, { partial: true });
+  const oldName = cat.name;
+  if (data.name && data.name !== oldName) await assertNameFree(data.name, cat._id);
+
+  cat.set(data);
+  await cat.save();
+  let moved = 0;
+  if (cat.name !== oldName) {
+    // updateMany skips the per-document validator; the new name was just saved, so it's valid
+    moved = (await Product.updateMany({ category: oldName }, { $set: { category: cat.name } })).modifiedCount;
+  }
+  const productCount = await Product.countDocuments({ category: cat.name });
+  res.json({ category: { ...cat.toObject(), id: String(cat._id), productCount }, productsRenamed: moved });
+});
+
+router.delete('/categories/:id', async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw notFound('Category not found');
+  const cat = await Category.findById(req.params.id);
+  if (!cat) throw notFound('Category not found');
+  const inUse = await Product.countDocuments({ category: cat.name });
+  if (inUse) {
+    throw new HttpError(409, `"${cat.name}" still has ${inUse} product${inUse === 1 ? '' : 's'}. Move or delete them first.`);
+  }
+  await cat.deleteOne();
   res.json({ ok: true });
 });
 

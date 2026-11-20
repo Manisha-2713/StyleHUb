@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { api, setupDB, teardownDB } from './helpers.js';
 import { catalog, productSeed } from '../src/seed/products.data.js';
 import { seedCatalog } from '../src/seed/seed.js';
-import Product, { ACCESSORY_CATEGORIES } from '../src/models/Product.js';
+import Product from '../src/models/Product.js';
+import { DEFAULT_ACCESSORY_CATEGORIES as ACCESSORY_CATEGORIES } from '../src/models/Category.js';
 
 const count = (fn) => productSeed.filter(fn).length;
 const photosPending = productSeed.length < catalog.length || productSeed.some((p) => p.images.length < 2);

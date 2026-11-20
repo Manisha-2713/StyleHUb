@@ -7,13 +7,14 @@ process.env.ADMIN_PASSWORD = 'Admin@123';
 const { default: request } = await import('supertest');
 const { createApp } = await import('../src/app.js');
 const { connectDB, disconnectDB } = await import('../src/config/db.js');
-const { seedCatalog, ensureAdmin, migrateOrders } = await import('../src/seed/seed.js');
+const { seedCatalog, seedCategories, ensureAdmin, migrateOrders } = await import('../src/seed/seed.js');
 
 export const app = createApp();
 export const api = () => request(app);
 
 export async function setupDB() {
   await connectDB('');
+  await seedCategories();
   await seedCatalog();
   await ensureAdmin();
   await migrateOrders();

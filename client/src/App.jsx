@@ -23,6 +23,7 @@ const ProductsAdmin = named(loadProducts, 'ProductsAdmin');
 const ProductForm = named(loadProducts, 'ProductForm');
 const OrdersAdmin = lazy(() => import('./pages/admin/AdminOrders.jsx'));
 const AdminCustomer = lazy(() => import('./pages/admin/AdminCustomer.jsx'));
+const AdminCategories = lazy(() => import('./pages/admin/AdminCategories.jsx'));
 
 // Old static-site URLs keep working
 const LEGACY = {
@@ -64,6 +65,7 @@ export default function App() {
               <Route path="products" element={<ProductsAdmin />} />
               <Route path="products/new" element={<ProductForm key="new" />} />
               <Route path="products/:id" element={<ProductForm key="edit" />} />
+              <Route path="categories" element={<AdminCategories />} />
               <Route path="orders" element={<OrdersAdmin />} />
               <Route path="users" element={<Users />} />
               <Route path="users/:id" element={<AdminCustomer />} />
