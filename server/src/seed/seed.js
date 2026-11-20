@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import mongoose from 'mongoose';
 import Product from '../models/Product.js';
 import User from '../models/User.js';
+import Order from '../models/Order.js';
 import { productSeed } from './products.data.js';
 import { env } from '../config/env.js';
 
@@ -78,4 +79,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } finally {
     await disconnectDB();
   }
+}
+
+/** Gives orders created before payment tracking a paymentStatus (Delivered → Paid, others → Pending). */
+export async function migrateOrders() {
+  const paid = await Order.updateMany(
+    { paymentStatus: { $exists: false }, status: 'Delivered' },
+    [{ $set: { paymentStatus: 'Paid', paidAt: '$updatedAt' } }]
+  );
+  const pending = await Order.updateMany({ paymentStatus: { $exists: false } }, { $set: { paymentStatus: 'Pending' } });
+  return paid.modifiedCount + pending.modifiedCount;
 }

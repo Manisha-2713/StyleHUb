@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useUI } from '../context/UIContext.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
+import OrderStatusControls, { PaymentBadge } from './admin/OrderStatusControls.jsx';
 import { PageLoader } from '../components/RequireAuth.jsx';
 import { usePageTitle } from '../components/Layout.jsx';
 import { formatDate, formatDateTime, rupee } from '../utils/format.js';
@@ -69,6 +71,7 @@ export function OrdersList() {
 export function OrderDetail() {
   const { id } = useParams();
   const { toast } = useUI();
+  const { isAdmin } = useAuth();
   const [order, setOrder] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -170,13 +173,21 @@ export function OrderDetail() {
             <div className="bill-row bill-discount"><span>Discount</span><span>− {rupee(order.amounts.discount)}</span></div>
             <div className="bill-row"><span>Shipping</span><span>{order.amounts.shipping ? rupee(order.amounts.shipping) : 'FREE'}</span></div>
             <div className="bill-row bill-total"><span>Total</span><span>{rupee(order.amounts.total)}</span></div>
-            <p className="method-note">Cash on Delivery{order.status === 'Delivered' ? ' • Paid' : cancelled ? '' : ' • Pay when it arrives'}</p>
-            {order.status === 'Placed' && (
+            <div className="bill-row payment-row"><span>Cash on Delivery</span><PaymentBadge status={order.paymentStatus} /></div>
+            {order.paymentStatus === 'Pending' && !cancelled && <p className="method-note">Pay when your order arrives.</p>}
+            {/* Admins get the admin controls below instead of the customer's cancel button */}
+            {!isAdmin && order.status === 'Placed' && (
               <button type="button" className="btn btn-outline danger drawer-btn" onClick={cancel} disabled={busy}>
                 {busy ? 'Cancelling…' : 'Cancel Order'}
               </button>
             )}
           </div>
+          {isAdmin && (
+            <div className="card">
+              <h2 className="card-title">Admin actions</h2>
+              <OrderStatusControls order={order} onUpdated={setOrder} layout="panel" />
+            </div>
+          )}
         </aside>
       </div>
     </div>

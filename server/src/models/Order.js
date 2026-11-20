@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 
 export const ORDER_STATUSES = ['Placed', 'Shipped', 'Delivered', 'Cancelled'];
+export const PAYMENT_STATUSES = ['Pending', 'Paid', 'Refunded'];
 
 const orderItemSchema = new mongoose.Schema(
   {
@@ -30,6 +31,10 @@ const orderSchema = new mongoose.Schema(
       state: { type: String, required: true },
     },
     paymentMethod: { type: String, enum: ['COD'], default: 'COD' },
+    // Cash on Delivery: Pending until the order is delivered (then Paid automatically)
+    paymentStatus: { type: String, enum: PAYMENT_STATUSES, default: 'Pending', index: true },
+    paidAt: { type: Date },
+    refundedAt: { type: Date },
     amounts: {
       mrp: { type: Number, required: true },
       subtotal: { type: Number, required: true },

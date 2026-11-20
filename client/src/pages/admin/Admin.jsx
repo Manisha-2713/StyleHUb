@@ -36,7 +36,8 @@ export function Dashboard() {
   if (!stats) return <PageLoader />;
 
   const tiles = [
-    { label: 'Revenue', value: rupee(stats.revenue), note: 'excluding cancelled' },
+    { label: 'Revenue', value: rupee(stats.revenue), note: 'paid orders only' },
+    { label: 'COD pending', value: rupee(stats.codPending), note: 'to be collected on delivery' },
     { label: 'Orders', value: stats.orders, note: `${stats.ordersByStatus.Placed} waiting to ship` },
     { label: 'Products', value: stats.products },
     { label: 'Customers', value: stats.users },

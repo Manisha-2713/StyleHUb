@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import Product, { CATEGORIES, GENDERS, slugify } from '../models/Product.js';
-import Order, { ORDER_STATUSES } from '../models/Order.js';
+import Order, { ORDER_STATUSES, PAYMENT_STATUSES } from '../models/Order.js';
 import User from '../models/User.js';
 import { requireAdmin, requireAuth } from '../middleware/auth.js';
 import { badRequest, escapeRegex, notFound, toInt } from '../utils/http.js';
@@ -13,11 +13,19 @@ router.use(requireAuth, requireAdmin);
 
 /* ---------------- Dashboard ---------------- */
 router.get('/stats', async (_req, res) => {
-  const [users, products, orders, revenueAgg, byStatus, recentOrders, stockDocs] = await Promise.all([
+  const [users, products, orders, moneyAgg, byStatus, recentOrders, stockDocs] = await Promise.all([
     User.countDocuments({ role: 'user' }),
     Product.countDocuments(),
     Order.countDocuments(),
-    Order.aggregate([{ $match: { status: { $ne: 'Cancelled' } } }, { $group: { _id: null, total: { $sum: '$amounts.total' } } }]),
+    // revenue = money actually collected (Paid); COD pending = active orders not yet paid
+    Order.aggregate([{
+      $group: {
+        _id: null,
+        revenue: { $sum: { $cond: [{ $eq: ['$paymentStatus', 'Paid'] }, '$amounts.total', 0] } },
+        codPending: { $sum: { $cond: [{ $and: [{ $eq: ['$paymentStatus', 'Pending'] }, { $ne: ['$status', 'Cancelled'] }] }, '$amounts.total', 0] } },
+        refunded: { $sum: { $cond: [{ $eq: ['$paymentStatus', 'Refunded'] }, '$amounts.total', 0] } },
+      },
+    }]),
     Order.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
     Order.find().sort({ createdAt: -1 }).limit(5).populate('user', 'name email').lean(),
     Product.find({ isActive: true }).select('name slug sizes images').lean(),
@@ -33,7 +41,9 @@ router.get('/stats', async (_req, res) => {
     users,
     products,
     orders,
-    revenue: revenueAgg[0]?.total || 0,
+    revenue: moneyAgg[0]?.revenue || 0,
+    codPending: moneyAgg[0]?.codPending || 0,
+    refunded: moneyAgg[0]?.refunded || 0,
     ordersByStatus: Object.fromEntries(ORDER_STATUSES.map((s) => [s, byStatus.find((b) => b._id === s)?.count || 0])),
     recentOrders,
     lowStock,
@@ -200,13 +210,55 @@ router.patch('/orders/:id/status', async (req, res) => {
     throw badRequest(`Can't change an order from ${order.status} to ${status}`);
   }
 
+  const set = { status };
+  // Cash on Delivery is collected on delivery
+  if (status === 'Delivered' && order.paymentStatus === 'Pending') Object.assign(set, { paymentStatus: 'Paid', paidAt: new Date() });
+
   const updated = await Order.findOneAndUpdate(
     { _id: order._id, status: order.status },
-    { $set: { status }, $push: { statusHistory: { status } } },
+    { $set: set, $push: { statusHistory: { status } } },
     { new: true }
   ).populate('user', 'name email');
   if (!updated) throw badRequest('The order was just updated by someone else. Please refresh.');
   if (status === 'Cancelled') await releaseStock(updated.items);
+  res.json({ order: updated });
+});
+
+/**
+ * Payment status changes the admin may make:
+ *   Pending → Paid      (not for cancelled orders)
+ *   Paid → Pending      (correcting a mistake; not once delivered)
+ *   Paid → Refunded     (final)
+ */
+export function canChangePayment(order, next) {
+  const from = order.paymentStatus || 'Pending';
+  if (from === next) return 'Payment is already ' + next;
+  if (from === 'Refunded') return 'Refunded orders cannot be changed';
+  if (next === 'Paid') return order.status === 'Cancelled' ? 'A cancelled order cannot be marked Paid' : '';
+  if (next === 'Pending') return order.status === 'Delivered' ? 'A delivered order has already been paid' : from === 'Paid' ? '' : 'Invalid change';
+  if (next === 'Refunded') return from === 'Paid' ? '' : 'Only paid orders can be refunded';
+  return 'Invalid payment status';
+}
+
+router.patch('/orders/:id/payment', async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw notFound('Order not found');
+  const { paymentStatus } = req.body || {};
+  if (!PAYMENT_STATUSES.includes(paymentStatus)) throw badRequest('Invalid payment status');
+
+  const order = await Order.findById(req.params.id);
+  if (!order) throw notFound('Order not found');
+  const problem = canChangePayment(order, paymentStatus);
+  if (problem) throw badRequest(problem);
+
+  const set = { paymentStatus };
+  if (paymentStatus === 'Paid') set.paidAt = new Date();
+  if (paymentStatus === 'Refunded') set.refundedAt = new Date();
+  const updated = await Order.findOneAndUpdate(
+    { _id: order._id, paymentStatus: order.paymentStatus },
+    { $set: set },
+    { new: true }
+  ).populate('user', 'name email');
+  if (!updated) throw badRequest('The order was just updated by someone else. Please refresh.');
   res.json({ order: updated });
 });
 
@@ -221,7 +273,7 @@ router.get('/users', async (req, res) => {
   const users = await User.find(filter).sort({ createdAt: -1 }).limit(200).lean();
   const counts = await Order.aggregate([
     { $match: { user: { $in: users.map((u) => u._id) } } },
-    { $group: { _id: '$user', orders: { $sum: 1 }, spent: { $sum: { $cond: [{ $ne: ['$status', 'Cancelled'] }, '$amounts.total', 0] } } } },
+    { $group: { _id: '$user', orders: { $sum: 1 }, spent: { $sum: { $cond: [{ $eq: ['$paymentStatus', 'Paid'] }, '$amounts.total', 0] } } } },
   ]);
   const byUser = new Map(counts.map((c) => [String(c._id), c]));
   res.json({

@@ -1,25 +1,22 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, toQuery } from '../../api.js';
-import { useUI } from '../../context/UIContext.jsx';
 import { PageLoader } from '../../components/RequireAuth.jsx';
 import { usePageTitle } from '../../components/Layout.jsx';
 import { StatusBadge } from '../Orders.jsx';
 import { formatDateTime, rupee } from '../../utils/format.js';
+import OrderStatusControls, { PaymentBadge } from './OrderStatusControls.jsx';
 
 const STATUSES = ['Placed', 'Shipped', 'Delivered', 'Cancelled'];
-const NEXT = { Placed: ['Shipped', 'Cancelled'], Shipped: ['Delivered', 'Cancelled'], Delivered: [], Cancelled: [] };
 
 export default function OrdersAdmin() {
   usePageTitle('Admin · Orders');
-  const { toast } = useUI();
   const [params, setParams] = useSearchParams();
   const status = params.get('status') || '';
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [busyId, setBusyId] = useState('');
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -31,19 +28,8 @@ export default function OrdersAdmin() {
     return () => { clearTimeout(t); ctrl.abort(); };
   }, [status, q, page]);
 
-  const changeStatus = async (order, next) => {
-    if (next === 'Cancelled' && !window.confirm(`Cancel order #${order.orderNumber}? Stock will be returned.`)) return;
-    setBusyId(order._id);
-    try {
-      const d = await api(`/admin/orders/${order._id}/status`, { method: 'PATCH', body: { status: next } });
-      setData((cur) => ({ ...cur, orders: cur.orders.map((o) => (o._id === order._id ? d.order : o)) }));
-      toast(`Order #${order.orderNumber} marked ${next}`);
-    } catch (e) {
-      toast(e.message);
-    } finally {
-      setBusyId('');
-    }
-  };
+  const replaceOrder = (updated) =>
+    setData((cur) => ({ ...cur, orders: cur.orders.map((o) => (o._id === updated._id ? updated : o)) }));
 
   return (
     <>
@@ -72,7 +58,7 @@ export default function OrdersAdmin() {
         <>
           <div className="card table-wrap">
             <table className="table">
-              <thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Total</th><th>Status</th><th>Update</th></tr></thead>
+              <thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Total</th><th>Status</th><th>Payment</th><th>Update</th></tr></thead>
               <tbody>
                 {data.orders.map((o) => (
                   <tr key={o._id}>
@@ -81,17 +67,11 @@ export default function OrdersAdmin() {
                     <td>{o.items.reduce((n, i) => n + i.qty, 0)}</td>
                     <td>{rupee(o.amounts.total)}<br /><span className="muted-text">COD</span></td>
                     <td><StatusBadge status={o.status} /></td>
-                    <td className="row-actions">
-                      {NEXT[o.status].length === 0 && <span className="muted-text">—</span>}
-                      {NEXT[o.status].map((n) => (
-                        <button key={n} type="button" className={n === 'Cancelled' ? 'text-danger' : 'btn btn-dark small'} disabled={busyId === o._id} onClick={() => changeStatus(o, n)}>
-                          {n === 'Cancelled' ? 'Cancel' : `Mark ${n}`}
-                        </button>
-                      ))}
-                    </td>
+                    <td><PaymentBadge status={o.paymentStatus} /></td>
+                    <td><OrderStatusControls order={o} onUpdated={replaceOrder} /></td>
                   </tr>
                 ))}
-                {data.orders.length === 0 && <tr><td colSpan={6} className="muted-text">No orders found.</td></tr>}
+                {data.orders.length === 0 && <tr><td colSpan={7} className="muted-text">No orders found.</td></tr>}
               </tbody>
             </table>
           </div>
