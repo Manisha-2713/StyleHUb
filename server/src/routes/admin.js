@@ -1,0 +1,235 @@
+import { Router } from 'express';
+import mongoose from 'mongoose';
+import Product, { CATEGORIES, GENDERS, slugify } from '../models/Product.js';
+import Order, { ORDER_STATUSES } from '../models/Order.js';
+import User from '../models/User.js';
+import { requireAdmin, requireAuth } from '../middleware/auth.js';
+import { badRequest, escapeRegex, notFound, toInt } from '../utils/http.js';
+import { serializeProduct } from '../utils/products.js';
+import { releaseStock } from '../utils/stock.js';
+
+const router = Router();
+router.use(requireAuth, requireAdmin);
+
+/* ---------------- Dashboard ---------------- */
+router.get('/stats', async (_req, res) => {
+  const [users, products, orders, revenueAgg, byStatus, recentOrders, stockDocs] = await Promise.all([
+    User.countDocuments({ role: 'user' }),
+    Product.countDocuments(),
+    Order.countDocuments(),
+    Order.aggregate([{ $match: { status: { $ne: 'Cancelled' } } }, { $group: { _id: null, total: { $sum: '$amounts.total' } } }]),
+    Order.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+    Order.find().sort({ createdAt: -1 }).limit(5).populate('user', 'name email').lean(),
+    Product.find({ isActive: true }).select('name slug sizes images').lean(),
+  ]);
+
+  const lowStock = stockDocs
+    .map((p) => ({ id: String(p._id), name: p.name, slug: p.slug, image: p.images[0], stock: p.sizes.reduce((n, s) => n + s.stock, 0), outOfStockSizes: p.sizes.filter((s) => s.stock === 0).map((s) => s.label) }))
+    .filter((p) => p.stock <= 10 || p.outOfStockSizes.length)
+    .sort((a, b) => a.stock - b.stock)
+    .slice(0, 8);
+
+  res.json({
+    users,
+    products,
+    orders,
+    revenue: revenueAgg[0]?.total || 0,
+    ordersByStatus: Object.fromEntries(ORDER_STATUSES.map((s) => [s, byStatus.find((b) => b._id === s)?.count || 0])),
+    recentOrders,
+    lowStock,
+  });
+});
+
+/* ---------------- Products ---------------- */
+const isUrl = (s) => typeof s === 'string' && /^https?:\/\/\S+$/i.test(s.trim()) && s.length <= 1000;
+
+function cleanProductInput(body = {}, { partial = false } = {}) {
+  const out = {};
+  const has = (k) => body[k] !== undefined;
+  const need = (k) => !partial || has(k);
+
+  if (need('name')) {
+    if (typeof body.name !== 'string' || !body.name.trim() || body.name.length > 120) throw badRequest('Product name is required');
+    out.name = body.name.trim();
+  }
+  if (has('description')) out.description = String(body.description).slice(0, 2000);
+  if (need('gender')) {
+    if (!GENDERS.includes(body.gender)) throw badRequest(`Gender must be one of: ${GENDERS.join(', ')}`);
+    out.gender = body.gender;
+  }
+  if (need('category')) {
+    if (!CATEGORIES.includes(body.category)) throw badRequest(`Category must be one of: ${CATEGORIES.join(', ')}`);
+    out.category = body.category;
+  }
+  if (need('images')) {
+    const imgs = (Array.isArray(body.images) ? body.images : [body.images]).filter(Boolean).map((s) => String(s).trim());
+    if (!imgs.length || !imgs.every(isUrl)) throw badRequest('Add at least one image URL starting with http:// or https://');
+    out.images = imgs.slice(0, 8);
+  }
+  if (need('price')) {
+    const price = Number(body.price);
+    if (!Number.isFinite(price) || price < 1) throw badRequest('Price must be a positive number');
+    out.price = Math.round(price);
+  }
+  if (need('oldPrice')) {
+    const oldPrice = Number(body.oldPrice ?? body.price);
+    if (!Number.isFinite(oldPrice) || oldPrice < 1) throw badRequest('MRP must be a positive number');
+    out.oldPrice = Math.round(oldPrice);
+  }
+  if (out.price && out.oldPrice && out.oldPrice < out.price) throw badRequest('MRP cannot be lower than the selling price');
+  if (has('badge')) {
+    if (!['', 'New', 'Best Seller', 'Sale'].includes(body.badge)) throw badRequest('Invalid badge');
+    out.badge = body.badge;
+  }
+  if (has('rating')) {
+    const r = Number(body.rating);
+    if (!Number.isFinite(r) || r < 0 || r > 5) throw badRequest('Rating must be between 0 and 5');
+    out.rating = Math.round(r * 10) / 10;
+  }
+  if (need('sizes')) {
+    if (!Array.isArray(body.sizes) || !body.sizes.length) throw badRequest('Add at least one size');
+    const seen = new Set();
+    out.sizes = body.sizes.map((s) => {
+      const label = String(s?.label || '').trim();
+      const stock = toInt(s?.stock, -1);
+      if (!label || label.length > 20) throw badRequest('Every size needs a label');
+      if (stock < 0 || stock > 100000) throw badRequest(`Stock for size ${label} must be 0 or more`);
+      if (seen.has(label)) throw badRequest(`Size ${label} is listed twice`);
+      seen.add(label);
+      return { label, stock };
+    });
+  }
+  ['isFeatured', 'isNewArrival', 'isOnSale', 'isActive'].forEach((k) => {
+    if (has(k)) out[k] = Boolean(body[k]);
+  });
+  return out;
+}
+
+async function uniqueSlug(name, excludeId) {
+  const base = slugify(name) || 'product';
+  let slug = base;
+  for (let n = 2; await Product.exists({ slug, ...(excludeId ? { _id: { $ne: excludeId } } : {}) }); n += 1) {
+    slug = `${base}-${n}`;
+  }
+  return slug;
+}
+
+router.get('/products', async (req, res) => {
+  const filter = {};
+  const q = String(req.query.q || '').trim().slice(0, 80);
+  if (q) filter.name = new RegExp(escapeRegex(q), 'i');
+  if (req.query.category) filter.category = String(req.query.category);
+  const limit = Math.min(Math.max(toInt(req.query.limit, 20), 1), 100);
+  const page = Math.max(toInt(req.query.page, 1), 1);
+
+  const [items, total] = await Promise.all([
+    Product.find(filter).sort({ createdAt: -1, _id: 1 }).skip((page - 1) * limit).limit(limit).lean(),
+    Product.countDocuments(filter),
+  ]);
+  res.json({ products: items.map(serializeProduct), total, page, pages: Math.max(Math.ceil(total / limit), 1) });
+});
+
+router.get('/products/:id', async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw notFound('Product not found');
+  const p = await Product.findById(req.params.id).lean();
+  if (!p) throw notFound('Product not found');
+  res.json({ product: serializeProduct(p) });
+});
+
+router.post('/products', async (req, res) => {
+  const data = cleanProductInput(req.body);
+  data.slug = await uniqueSlug(data.name);
+  const p = await Product.create(data);
+  res.status(201).json({ product: serializeProduct(p) });
+});
+
+router.put('/products/:id', async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw notFound('Product not found');
+  const p = await Product.findById(req.params.id);
+  if (!p) throw notFound('Product not found');
+
+  const data = cleanProductInput(req.body, { partial: true });
+  if (data.price && !data.oldPrice) data.oldPrice = Math.max(p.oldPrice, data.price);
+  if (data.oldPrice && !data.price && data.oldPrice < p.price) throw badRequest('MRP cannot be lower than the selling price');
+  if (data.name && data.name !== p.name) data.slug = await uniqueSlug(data.name, p._id);
+  p.set(data);
+  await p.save();
+  res.json({ product: serializeProduct(p) });
+});
+
+router.delete('/products/:id', async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw notFound('Product not found');
+  const p = await Product.findByIdAndDelete(req.params.id);
+  if (!p) throw notFound('Product not found');
+  // past orders keep their own copy of name/price/image, so they stay intact
+  res.json({ ok: true });
+});
+
+/* ---------------- Orders ---------------- */
+const NEXT_STATUS = {
+  Placed: ['Shipped', 'Cancelled'],
+  Shipped: ['Delivered', 'Cancelled'],
+  Delivered: [],
+  Cancelled: [],
+};
+
+router.get('/orders', async (req, res) => {
+  const filter = {};
+  if (ORDER_STATUSES.includes(req.query.status)) filter.status = req.query.status;
+  const q = String(req.query.q || '').trim().slice(0, 40);
+  if (q) filter.orderNumber = new RegExp(escapeRegex(q), 'i');
+  const limit = Math.min(Math.max(toInt(req.query.limit, 20), 1), 100);
+  const page = Math.max(toInt(req.query.page, 1), 1);
+
+  const [orders, total] = await Promise.all([
+    Order.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).populate('user', 'name email').lean(),
+    Order.countDocuments(filter),
+  ]);
+  res.json({ orders, total, page, pages: Math.max(Math.ceil(total / limit), 1) });
+});
+
+router.patch('/orders/:id/status', async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw notFound('Order not found');
+  const { status } = req.body || {};
+  if (!ORDER_STATUSES.includes(status)) throw badRequest('Invalid status');
+
+  const order = await Order.findById(req.params.id);
+  if (!order) throw notFound('Order not found');
+  if (!NEXT_STATUS[order.status].includes(status)) {
+    throw badRequest(`Can't change an order from ${order.status} to ${status}`);
+  }
+
+  const updated = await Order.findOneAndUpdate(
+    { _id: order._id, status: order.status },
+    { $set: { status }, $push: { statusHistory: { status } } },
+    { new: true }
+  ).populate('user', 'name email');
+  if (!updated) throw badRequest('The order was just updated by someone else. Please refresh.');
+  if (status === 'Cancelled') await releaseStock(updated.items);
+  res.json({ order: updated });
+});
+
+/* ---------------- Users ---------------- */
+router.get('/users', async (req, res) => {
+  const filter = {};
+  const q = String(req.query.q || '').trim().slice(0, 80);
+  if (q) {
+    const rx = new RegExp(escapeRegex(q), 'i');
+    filter.$or = [{ name: rx }, { email: rx }];
+  }
+  const users = await User.find(filter).sort({ createdAt: -1 }).limit(200).lean();
+  const counts = await Order.aggregate([
+    { $match: { user: { $in: users.map((u) => u._id) } } },
+    { $group: { _id: '$user', orders: { $sum: 1 }, spent: { $sum: { $cond: [{ $ne: ['$status', 'Cancelled'] }, '$amounts.total', 0] } } } },
+  ]);
+  const byUser = new Map(counts.map((c) => [String(c._id), c]));
+  res.json({
+    users: users.map((u) => ({
+      id: String(u._id), name: u.name, email: u.email, role: u.role, createdAt: u.createdAt,
+      orders: byUser.get(String(u._id))?.orders || 0,
+      spent: byUser.get(String(u._id))?.spent || 0,
+    })),
+  });
+});
+
+export default router;
